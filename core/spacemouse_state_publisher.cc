@@ -82,7 +82,7 @@ void ApplyAxisMapping(const double raw_values[3], const std::vector<int>& axes,
 }  // namespace
 
 int RunSpacemouseStatePublisher(const SpacemouseStatePublisherConfig& config,
-                                ButtonPressHandler handle_button_press) {
+                                ButtonHandler handle_button) {
   running = true;
   std::signal(SIGINT, SignalHandler);
 
@@ -167,9 +167,7 @@ int RunSpacemouseStatePublisher(const SpacemouseStatePublisherConfig& config,
           next_repeat[event.button.bnum] =
               std::chrono::steady_clock::now() + repeat_period;
         }
-        if (event.button.press) {
-          handle_button_press(event.button.bnum, lcm);
-        }
+        handle_button(event.button.bnum, event.button.press, lcm);
         break;
       default:
         std::cout << "Received an unknown event from the SpaceMouse, it should "
@@ -183,7 +181,7 @@ int RunSpacemouseStatePublisher(const SpacemouseStatePublisherConfig& config,
       const auto now = std::chrono::steady_clock::now();
       for (int i = 0; i < n_buttons; ++i) {
         if (button_pressed[i] && now >= next_repeat[i]) {
-          handle_button_press(i, lcm);
+          handle_button(i, true, lcm);
           next_repeat[i] = now + repeat_period;
         }
       }
