@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <array>
 #include <atomic>
 #include <chrono>
@@ -29,6 +30,10 @@ DEFINE_string(gripper_status_lcm_channel, "ROBOTIQ_STATUS",
               "LCM channel to receive gripper status messages");
 DEFINE_int32(gripper_speed, 100, "Speed of the gripper");
 DEFINE_int32(gripper_force, 0, "Force of the gripper");
+DEFINE_int32(release_lookahead, 20,
+             "On release, stop this many units (0-255) past the measured "
+             "position, in the direction of motion: the fingers coast that "
+             "far anyway (12-23 at --gripper_speed 100)");
 
 // A gripper that has not moved this long after a press has stalled, rather
 // than not started yet.
@@ -143,7 +148,10 @@ int main(int argc, char** argv) {
       if (stalled) {
         return;
       }
-      position = gripper_status->position;
+      const int direction = button == 0 ? -1 : 1;  // 0 opens: toward 0
+      position = std::clamp(
+          gripper_status->position + direction * FLAGS_release_lookahead, 0,
+          255);
     }
 
     robotiq::lcmt_robotiq_command command{};
