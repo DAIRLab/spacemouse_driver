@@ -29,7 +29,9 @@ DEFINE_string(gripper_command_lcm_channel, "ROBOTIQ_COMMAND",
 DEFINE_string(gripper_status_lcm_channel, "ROBOTIQ_STATUS",
               "LCM channel to receive gripper status messages");
 DEFINE_int32(gripper_speed, 100, "Speed of the gripper");
-DEFINE_int32(gripper_force, 0, "Force of the gripper");
+DEFINE_int32(gripper_force, 24,
+             "Grip force (0-255): 24 is ~40 N, as the controllers send; 0 let "
+             "the belt slip out");
 DEFINE_int32(release_lookahead, 20,
              "On release, stop this many units (0-255) past the measured "
              "position, in the direction of motion: the fingers coast that "

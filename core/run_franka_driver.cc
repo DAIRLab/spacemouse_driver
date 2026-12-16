@@ -36,6 +36,8 @@ DEFINE_int32(state_publish_rate, 2000, "Rate to publish state messages (Hz)");
 DEFINE_double(button_repeat_period, 0.1,
               "While a button is held, resend the gripper step this often (s); "
               "0 = one step per press");
+DEFINE_double(gripper_force, 40,
+              "Grasp force (N) when closing, as the controllers send");
 DEFINE_bool(is_simulation, true, "Get robot hand status from simulation");
 
 class FrankaHandStateListener {
@@ -165,13 +167,14 @@ int main(int argc, char** argv) {
                        : std::max(width.value() - FLAGS_gripper_offset, 0.0);
         }
 
-        // {} zeroes force: lcm structs have no constructor.
+        // {}: lcm structs have no constructor, so fields start undefined.
         drake::lcmt_schunk_wsg_command command{};
         command.utime = std::chrono::duration_cast<std::chrono::microseconds>(
                             std::chrono::system_clock::now().time_since_epoch())
                             .count();
 
         command.target_position_mm = target;
+        command.force = FLAGS_gripper_force;
 
         lcm.publish(FLAGS_gripper_command_lcm_channel, &command);
       });
