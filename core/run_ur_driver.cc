@@ -30,6 +30,9 @@ DEFINE_int32(
     "Offset to be added to gripper position (position range is 0 - 255)");
 DEFINE_int32(gripper_speed, 100, "Speed of the gripper");
 DEFINE_int32(gripper_force, 0, "Force of the gripper");
+DEFINE_double(button_repeat_period, 0.1,
+              "While a button is held, resend the gripper step this often (s); "
+              "0 = one step per press");
 
 class RobotiqGripperStateListener {
  public:
@@ -76,6 +79,7 @@ int main(int argc, char** argv) {
   config.lcm_url = FLAGS_lcm_url;
   config.state_lcm_channel = FLAGS_state_lcm_channel;
   config.state_publish_rate = FLAGS_state_publish_rate;
+  config.button_repeat_period = FLAGS_button_repeat_period;
   config.settings =
       drake::yaml::LoadYamlFile<SpacemouseSettings>(FLAGS_settings_file_path);
 
@@ -93,13 +97,14 @@ int main(int argc, char** argv) {
     command.speed = FLAGS_gripper_speed;
     command.force = FLAGS_gripper_force;
 
+    // Robotiq 0 = open, 255 = closed; left (0) opens, as on the Franka.
     if (button == 0) {
+      command.position = std::max(
+          static_cast<int>(gripper_status->position) - FLAGS_gripper_offset, 0);
+    } else if (button == 1) {
       command.position = std::min(
           static_cast<int>(gripper_status->position) + FLAGS_gripper_offset,
           255);
-    } else if (button == 1) {
-      command.position = std::max(
-          static_cast<int>(gripper_status->position) - FLAGS_gripper_offset, 0);
     } else {
       return;
     }

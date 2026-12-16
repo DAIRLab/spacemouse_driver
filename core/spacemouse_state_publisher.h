@@ -11,6 +11,8 @@ struct SpacemouseStatePublisherConfig {
   std::string lcm_url;
   std::string state_lcm_channel;
   int state_publish_rate{};
+  // While a button is held, re-run its handler this often (s); 0 = press only.
+  double button_repeat_period{};
   SpacemouseSettings settings;
 };
 
