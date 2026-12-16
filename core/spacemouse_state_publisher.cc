@@ -126,6 +126,7 @@ int RunSpacemouseStatePublisher(const SpacemouseStatePublisherConfig& config,
   double mapped_angular[3] = {0, 0, 0};
 
   auto next_time = std::chrono::steady_clock::now();
+  auto last_motion_time = next_time;
   spacemouse::lcmt_spacemouse_state state;
 
   while (running) {
@@ -139,6 +140,12 @@ int RunSpacemouseStatePublisher(const SpacemouseStatePublisherConfig& config,
                            mapped_angular);
           }
           no_motion_count = 0;
+        }
+        // The device can stop reporting with its last values far from zero.
+        if (std::chrono::steady_clock::now() - last_motion_time >
+            std::chrono::duration<double>(config.settings.release_timeout)) {
+          std::fill_n(mapped_linear, 3, 0.0);
+          std::fill_n(mapped_angular, 3, 0.0);
         }
         break;
       case SPNAV_EVENT_MOTION: {
@@ -157,6 +164,7 @@ int RunSpacemouseStatePublisher(const SpacemouseStatePublisherConfig& config,
         ApplyAxisMapping(raw_angular, config.settings.angular_axis,
                          config.settings.angular_sign, mapped_angular);
         no_motion_count = 0;
+        last_motion_time = std::chrono::steady_clock::now();
         ClampInvalidAxes(mapped_linear);
         ClampInvalidAxes(mapped_angular);
         break;

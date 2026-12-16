@@ -9,6 +9,11 @@ static_trans_deadband: 50
 # Set the rotational deadband
 static_rot_deadband: 50
 
+# Zero every axis after this long (s) without a motion event. The device can go
+# silent with its last report far from zero (up to 3.5 s of runaway motion seen),
+# while a real hold, even pinned at the limit, reports at least every ~0.12 s.
+release_timeout: 0.2
+
 # For normalizing output values from SpaceMouse to [-1, 1]
 full_scale: 512.0
 
