@@ -25,7 +25,7 @@ DEFINE_string(gripper_state_lcm_channel, "PANDA_HAND_STATUS",
 DEFINE_string(gripper_command_lcm_channel, "PANDA_HAND_COMMAND",
               "LCM channel to send gripper command messages");
 DEFINE_int32(gripper_offset, 10,
-             "Offset (in mm) to be added to gripper position");
+             "Simulation only: step (mm) per button repeat");
 DEFINE_string(lcm_url, "udpm://239.255.76.67:7667?ttl=0",
               "LCM URL with IP, port, and TTL settings");
 DEFINE_string(settings_file_path, "configs/franka_spacemouse_settings.yaml",
@@ -58,7 +58,7 @@ class FrankaHandStateListener {
     sub->setQueueCapacity(100);
   }
 
-  std::optional<int> get_gripper_position() {
+  std::optional<double> get_gripper_width_mm() {
     while (lcm_.handleTimeout(0) > 0) {
     }
 
@@ -75,9 +75,9 @@ class FrankaHandStateListener {
     if (!is_simulation_) {
       return last_gripper_schunk_state_->actual_position_mm;
     }
-    return static_cast<int>(std::round(
-        (last_gripper_state_->position[0] + last_gripper_state_->position[1]) *
-        1000));
+    return (last_gripper_state_->position[0] +
+            last_gripper_state_->position[1]) *
+           1000;
   }
 
  private:
@@ -124,14 +124,30 @@ int main(int argc, char** argv) {
       drake::yaml::LoadYamlFile<SpacemouseSettings>(find_runfile.value());
 
   return RunSpacemouseStatePublisher(
-      config, [&hand_listener](int button, lcm::LCM& lcm) {
+      config, [&hand_listener](int button, bool pressed, lcm::LCM& lcm) {
         if (button != 0 && button != 1) {
           return;
         }
 
-        auto current_position = hand_listener.get_gripper_position();
-        if (!current_position.has_value()) {
-          return;
+        double target;
+        if (!FLAGS_is_simulation) {
+          // The hand driver runs one move until told otherwise: open fully
+          // (it clamps to the max width) or grasp until contact. A negative
+          // target stops it and keeps a finished grasp's force. Repeats
+          // resend the same target, which the driver ignores.
+          target = !pressed ? -1.0 : (button == 0 ? 1000.0 : 0.0);
+        } else {
+          // Simulation: position-controlled steps while held.
+          if (!pressed) {
+            return;
+          }
+          const auto width = hand_listener.get_gripper_width_mm();
+          if (!width.has_value()) {
+            return;
+          }
+          target = button == 0
+                       ? std::min(width.value() + FLAGS_gripper_offset, 80.0)
+                       : std::max(width.value() - FLAGS_gripper_offset, 0.0);
         }
 
         // {} zeroes force: lcm structs have no constructor.
@@ -140,13 +156,7 @@ int main(int argc, char** argv) {
                             std::chrono::system_clock::now().time_since_epoch())
                             .count();
 
-        if (button == 0) {
-          command.target_position_mm =
-              std::min(current_position.value() + FLAGS_gripper_offset, 80);
-        } else {
-          command.target_position_mm =
-              std::max(current_position.value() - FLAGS_gripper_offset, 0);
-        }
+        command.target_position_mm = target;
 
         lcm.publish(FLAGS_gripper_command_lcm_channel, &command);
       });

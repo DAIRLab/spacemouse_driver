@@ -16,7 +16,8 @@ struct SpacemouseStatePublisherConfig {
   SpacemouseSettings settings;
 };
 
-using ButtonPressHandler = std::function<void(int, lcm::LCM&)>;
+// (button, pressed, lcm): called on press, on release, and while held.
+using ButtonHandler = std::function<void(int, bool, lcm::LCM&)>;
 
 int RunSpacemouseStatePublisher(const SpacemouseStatePublisherConfig& config,
-                                ButtonPressHandler handle_button_press);
+                                ButtonHandler handle_button);
