@@ -106,6 +106,10 @@ int RunSpacemouseStatePublisher(const SpacemouseStatePublisherConfig& config,
 
   int n_buttons = std::max(spnav_dev_buttons(), 0);
   std::vector<bool> button_pressed(n_buttons, false);
+  const auto repeat_period =
+      std::chrono::duration_cast<std::chrono::steady_clock::duration>(
+          std::chrono::duration<double>(config.button_repeat_period));
+  std::vector<std::chrono::steady_clock::time_point> next_repeat(n_buttons);
   std::cout << "Number of buttons: " << n_buttons << std::endl;
 
   lcm::LCM lcm(config.lcm_url);
@@ -160,6 +164,8 @@ int RunSpacemouseStatePublisher(const SpacemouseStatePublisherConfig& config,
       case SPNAV_EVENT_BUTTON:
         if (event.button.bnum >= 0 && event.button.bnum < n_buttons) {
           button_pressed[event.button.bnum] = event.button.press;
+          next_repeat[event.button.bnum] =
+              std::chrono::steady_clock::now() + repeat_period;
         }
         if (event.button.press) {
           handle_button_press(event.button.bnum, lcm);
@@ -171,6 +177,16 @@ int RunSpacemouseStatePublisher(const SpacemouseStatePublisherConfig& config,
                   << std::endl;
         running = false;
         break;
+    }
+
+    if (config.button_repeat_period > 0) {
+      const auto now = std::chrono::steady_clock::now();
+      for (int i = 0; i < n_buttons; ++i) {
+        if (button_pressed[i] && now >= next_repeat[i]) {
+          handle_button_press(i, lcm);
+          next_repeat[i] = now + repeat_period;
+        }
+      }
     }
 
     auto sys_now = std::chrono::system_clock::now();

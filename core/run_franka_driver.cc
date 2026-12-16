@@ -24,13 +24,16 @@ DEFINE_string(gripper_state_lcm_channel, "PANDA_HAND_STATUS",
               "LCM channel to receive gripper state messages");
 DEFINE_string(gripper_command_lcm_channel, "PANDA_HAND_COMMAND",
               "LCM channel to send gripper command messages");
-DEFINE_int32(gripper_offset, 20,
+DEFINE_int32(gripper_offset, 10,
              "Offset (in mm) to be added to gripper position");
 DEFINE_string(lcm_url, "udpm://239.255.76.67:7667?ttl=0",
               "LCM URL with IP, port, and TTL settings");
 DEFINE_string(settings_file_path, "configs/franka_spacemouse_settings.yaml",
               "YAML file containing the settings for the SpaceMouse");
 DEFINE_int32(state_publish_rate, 2000, "Rate to publish state messages (Hz)");
+DEFINE_double(button_repeat_period, 0.1,
+              "While a button is held, resend the gripper step this often (s); "
+              "0 = one step per press");
 DEFINE_bool(is_simulation, true, "Get robot hand status from simulation");
 
 class FrankaHandStateListener {
@@ -116,6 +119,7 @@ int main(int argc, char** argv) {
   config.lcm_url = FLAGS_lcm_url;
   config.state_lcm_channel = FLAGS_state_lcm_channel;
   config.state_publish_rate = FLAGS_state_publish_rate;
+  config.button_repeat_period = FLAGS_button_repeat_period;
   config.settings =
       drake::yaml::LoadYamlFile<SpacemouseSettings>(find_runfile.value());
 
@@ -130,7 +134,8 @@ int main(int argc, char** argv) {
           return;
         }
 
-        drake::lcmt_schunk_wsg_command command;
+        // {} zeroes force: lcm structs have no constructor.
+        drake::lcmt_schunk_wsg_command command{};
         command.utime = std::chrono::duration_cast<std::chrono::microseconds>(
                             std::chrono::system_clock::now().time_since_epoch())
                             .count();
