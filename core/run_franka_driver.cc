@@ -1,9 +1,11 @@
 #include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <cmath>
 #include <iostream>
 #include <mutex>
 #include <string>
+#include <thread>
 
 #include <gflags/gflags.h>
 #include <lcm/lcm-cpp.hpp>
@@ -56,12 +58,25 @@ class FrankaHandStateListener {
                            &FrankaHandStateListener::handleGripperState, this);
     }
     sub->setQueueCapacity(100);
+
+    // Read on a thread of our own. Read only on button events, the queue
+    // filled up and LCM dropped the newest messages: a stale position.
+    reader_ = std::thread([this] {
+      while (running_) {
+        lcm_.handleTimeout(50);
+      }
+    });
+  }
+
+  ~FrankaHandStateListener() {
+    running_ = false;
+    if (reader_.joinable()) {
+      reader_.join();
+    }
   }
 
   std::optional<double> get_gripper_width_mm() {
-    while (lcm_.handleTimeout(0) > 0) {
-    }
-
+    std::lock_guard<std::mutex> lock(gripper_state_mutex_);
     if (is_simulation_ && !last_gripper_state_.has_value()) {
       std::cout << "No gripper state received yet." << std::endl;
       return std::nullopt;
@@ -70,8 +85,6 @@ class FrankaHandStateListener {
       std::cout << "No gripper state received yet." << std::endl;
       return std::nullopt;
     }
-
-    std::lock_guard<std::mutex> lock(gripper_state_mutex_);
     if (!is_simulation_) {
       return last_gripper_schunk_state_->actual_position_mm;
     }
@@ -99,6 +112,8 @@ class FrankaHandStateListener {
   std::optional<drake::lcmt_schunk_wsg_status> last_gripper_schunk_state_;
   std::mutex gripper_state_mutex_;
   bool is_simulation_;
+  std::atomic<bool> running_{true};
+  std::thread reader_;
 };
 
 int main(int argc, char** argv) {

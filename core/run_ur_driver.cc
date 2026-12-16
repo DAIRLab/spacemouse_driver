@@ -1,7 +1,9 @@
 #include <array>
+#include <atomic>
 #include <chrono>
 #include <mutex>
 #include <string>
+#include <thread>
 
 #include <gflags/gflags.h>
 #include <lcm/lcm-cpp.hpp>
@@ -43,17 +45,28 @@ class RobotiqGripperStateListener {
         lcm_.subscribe(lcm_status_channel_,
                        &RobotiqGripperStateListener::handleGripperStatus, this);
     sub->setQueueCapacity(100);
+
+    // Read on a thread of our own. Read only on button events, the queue
+    // filled up and LCM dropped the newest messages: a stale position.
+    reader_ = std::thread([this] {
+      while (running_) {
+        lcm_.handleTimeout(50);
+      }
+    });
+  }
+
+  ~RobotiqGripperStateListener() {
+    running_ = false;
+    if (reader_.joinable()) {
+      reader_.join();
+    }
   }
 
   std::optional<robotiq::lcmt_robotiq_status> get_gripper_status() {
-    while (lcm_.handleTimeout(0) > 0) {
-    }
-
     std::lock_guard<std::mutex> lock(gripper_status_mutex_);
     return last_gripper_status_;
   }
 
-  // Call after get_gripper_status(), which reads the queued messages.
   double seconds_since_position_change() {
     std::lock_guard<std::mutex> lock(gripper_status_mutex_);
     return std::chrono::duration<double>(std::chrono::steady_clock::now() -
@@ -77,6 +90,8 @@ class RobotiqGripperStateListener {
   std::optional<robotiq::lcmt_robotiq_status> last_gripper_status_;
   std::chrono::steady_clock::time_point last_position_change_;
   std::mutex gripper_status_mutex_;
+  std::atomic<bool> running_{true};
+  std::thread reader_;
 };
 
 int main(int argc, char** argv) {
